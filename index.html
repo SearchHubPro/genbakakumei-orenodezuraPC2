@@ -1967,7 +1967,36 @@ var INV = (function () {
       S.invoices.unshift(saved[0]);
       S.draft = null; S.done = saved[0]; render();              // 二重に発行しないよう、入力の画面は閉じる
       await makePdf(saved[0]);
+      driveBackup(saved[0]);                                    // 持ち主だけ：Googleドライブにも保存（失敗しても発行はそのまま）
     } catch (err) { alert('発行できませんでした。\n' + err.message); }
+  }
+
+  // ---------- Googleドライブにも保存（billing_profile.drive_backup が true の会社だけ。発行したときだけ） ----------
+  async function driveBackup(v) {
+    if (!(S.profile && S.profile.drive_backup) || !S.file || S.file.inv !== v) return;
+    var file = S.file, out = $('iv-out'), note = document.createElement('p');
+    note.className = 'iv-note'; note.textContent = 'Googleドライブに保存しています…';
+    if (out) out.appendChild(note);
+    try {
+      var b64 = await new Promise(function (ok, ng) {
+        var r = new FileReader();
+        r.onload = function () { ok(String(r.result).split(',')[1] || ''); };
+        r.onerror = function () { ng(new Error('PDFを読めませんでした')); };
+        r.readAsDataURL(file.blob);
+      });
+      var res = await fetch('https://gifwnwwxviasnsjqyyzr.supabase.co/functions/v1/save-invoice-to-drive', {
+        method: 'POST',
+        headers: { 'apikey': supabaseHeaders['apikey'] || '', 'Authorization': supabaseHeaders['Authorization'] || '', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ license_key: myLicense, pin: myPin, file_name: file.name, pdf_base64: b64 })
+      });
+      var d = await res.json().catch(function () { return {}; });
+      if (d.ok && d.saved) note.textContent = 'Googleドライブにも保存しました：' + d.name;
+      else if (d.ok) note.remove();
+      else throw new Error(d.message || ('HTTP ' + res.status));
+    } catch (err) {
+      note.className = 'iv-alert';
+      note.textContent = 'Googleドライブには保存できませんでした（請求書の発行とPDFはできています）：' + (err && err.name === 'TypeError' ? '通信できませんでした' : err.message);
+    }
   }
 
   // ---------- 部品の読み込み ----------
