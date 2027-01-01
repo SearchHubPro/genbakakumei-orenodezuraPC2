@@ -250,12 +250,13 @@
         <div class="form-group"><label>応援先社名</label><input type="text" id="editClientCompany" list="companyList" autocomplete="off" placeholder="現場マスターに紐づく社名が自動反映されます"></div>
         <div class="form-group"><label>備考</label><input type="text" id="editOthers"></div>
 
-        <h4 style="margin-bottom: 8px; color: #1a365d; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">経費</h4>
+        <h4 style="margin-bottom: 8px; color: #1a365d; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">経費・材料代</h4>
         <div style="display:flex; gap:12px; margin-bottom: 16px;">
             <div class="form-group" style="flex:1; margin-bottom:0;"><label>ガソリン</label><input type="number" id="editGasoline" placeholder="0"></div>
             <div class="form-group" style="flex:1; margin-bottom:0;"><label>高速</label><input type="number" id="editHighway" placeholder="0"></div>
             <div class="form-group" style="flex:1; margin-bottom:0;"><label>駐車場</label><input type="number" id="editParking" placeholder="0"></div>
             <div class="form-group" style="flex:1; margin-bottom:0;"><label>雑費</label><input type="number" id="editMisc" placeholder="0"></div>
+            <div class="form-group" style="flex:1; margin-bottom:0;"><label>材料代(税抜)</label><input type="number" id="editMaterial" placeholder="0"></div>
         </div>
 
         <div class="modal-actions">
@@ -560,7 +561,8 @@
                 gasoline: Number(r.gasoline) || 0, 
                 highway: Number(r.highway) || 0, 
                 parking: Number(r.parking) || 0, 
-                misc: Number(r.misc) || 0
+                misc: Number(r.misc) || 0,
+                material: Number(r.material) || 0 // 材料代（税抜き。応援先への請求用で、経費・総支給額には足さない）
             }));
 
             const uniqueMonths = Array.from(new Set(attendance.map(r => r.date?.substring(0, 7)))).filter(Boolean).sort().reverse();
@@ -733,7 +735,7 @@
                     `<td>${compBadge}</td>` +
                     `<td style="text-align:center; font-weight:bold; font-size:14px;">${hc}人</td>` +
                     `<td style="text-align:right; font-weight:900; color:#4a5568;">¥${rowWageTotal.toLocaleString()}<br><span style="font-size:11px; color:#718096; font-weight:normal;">@${currentWage.toLocaleString()} (${taxText})</span></td>` +
-                    `<td style="text-align:right; font-weight:900; color:#07A27B;">¥${expenses.toLocaleString()}</td>` +
+                    `<td style="text-align:right; font-weight:900; color:#07A27B;">¥${expenses.toLocaleString()}${r.material ? `<br><span style="font-size:11px; color:#718096; font-weight:normal;">材料代 ¥${r.material.toLocaleString()}</span>` : ''}</td>` +
                     `<td style="text-align:right; font-weight:900; color:#e53e3e;">¥${finalTotal.toLocaleString()}</td>` +
                     `<td style="color:#718096; font-size:12px; white-space:normal;">${esc(r.others) || '-'}</td>` +
                     `<td style="text-align:center;"><button id="${btnId}" class="btn btn-gray" style="padding:5px 10px; font-size:12px; width:100%;"><i class="fas fa-edit"></i> 編集</button></td>`;
@@ -845,7 +847,7 @@
             const [, m, d] = ds.split('-').map(Number);
             const rows = recs.map(r => {
                 const hc = (r.headcount === null || r.headcount === undefined || r.headcount === '') ? 1 : Number(r.headcount);
-                const parts = [['ガソリン', r.gasoline], ['高速', r.highway], ['駐車場', r.parking], ['雑費', r.misc]]
+                const parts = [['ガソリン', r.gasoline], ['高速', r.highway], ['駐車場', r.parking], ['雑費', r.misc], ['材料代', r.material]]
                     .filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k} ¥${Number(v).toLocaleString()}`);
                 return `<div class="wcal-rec"><div class="info">🏢 <b>${esc(r.site)}</b>　${hc === 0 ? '経費のみ' : hc + '人工'}`
                     + (r.clientCompany ? `<br><span style="color:#c2410c; font-size:12px;">応援先: ${esc(r.clientCompany)}</span>` : '')
@@ -890,6 +892,7 @@
         document.getElementById('editHighway').value = rowObj.highway || '';
         document.getElementById('editParking').value = rowObj.parking || '';
         document.getElementById('editMisc').value = rowObj.misc || '';
+        document.getElementById('editMaterial').value = rowObj.material || '';
         document.getElementById('editModal').style.display = 'flex';
     }
 
@@ -1130,7 +1133,8 @@
             action: 'updateAttendance', row: document.getElementById('editRow').value, date: document.getElementById('editDate').value, 
             name: document.getElementById('editName').value, site: document.getElementById('editSite').value, wage: Number(document.getElementById('editWage').value),
             headcount: (document.getElementById('editHeadcount').value === '') ? 1 : Number(document.getElementById('editHeadcount').value), clientCompany: document.getElementById('editClientCompany').value.trim(), others: document.getElementById('editOthers').value,
-            gasoline: Number(document.getElementById('editGasoline').value) || 0, highway: Number(document.getElementById('editHighway').value) || 0, parking: Number(document.getElementById('editParking').value) || 0, misc: Number(document.getElementById('editMisc').value) || 0
+            gasoline: Number(document.getElementById('editGasoline').value) || 0, highway: Number(document.getElementById('editHighway').value) || 0, parking: Number(document.getElementById('editParking').value) || 0, misc: Number(document.getElementById('editMisc').value) || 0,
+            material: Number(document.getElementById('editMaterial').value) || 0
         });
         closeModal('editModal');
     }
@@ -1185,7 +1189,7 @@
                 options.body = JSON.stringify({
                     work_date: payload.date, site_name: payload.site, worker_name: payload.name, wage: payload.wage, 
                     headcount: payload.headcount, client_company: payload.clientCompany || '', others: payload.others, 
-                    gasoline: payload.gasoline, highway: payload.highway, parking: payload.parking, misc: payload.misc,
+                    gasoline: payload.gasoline, highway: payload.highway, parking: payload.parking, misc: payload.misc, material: payload.material,
                     license_key: myLicense // 💡 編集データにもしっかり所有者を刻印
                 });
                 // 🔧 修正：IDで一意に特定する（license_keyが未設定の過去データも編集できるようにするため）
@@ -1262,7 +1266,7 @@
 
     function downloadCSV() {
         let csvContent = '\uFEFF'; 
-        csvContent += "作業日,子方名,現場名,応援先社名,人数,1人あたり単価,日当合計,ガソリン,高速,駐車場,雑費,経費合計,総支給額,応援・備考\n";
+        csvContent += "作業日,子方名,現場名,応援先社名,人数,1人あたり単価,日当合計,ガソリン,高速,駐車場,雑費,経費合計,総支給額,応援・備考,材料代(税抜・支給額に含まず)\n";
         
         const fClosing = document.getElementById('filterClosing').value;
         const fWorker = document.getElementById('filterWorker').value;
@@ -1270,7 +1274,7 @@
         const kw = document.getElementById('searchKw').value.trim().toLowerCase();
 
         let totalHeadcount = 0, totalWageAmount = 0, totalGasoline = 0, totalHighway = 0;
-        let totalParking = 0, totalMisc = 0, totalExpenses = 0, grandTotal = 0;
+        let totalParking = 0, totalMisc = 0, totalExpenses = 0, grandTotal = 0, totalMaterial = 0;
 
         // 🔧 修正：画面表示と完全に同じ絞り込み関数を使う（件数・金額のズレを解消）
         getFilteredRecords().filter(r => !!r.row).sort((a, b)=> a.date < b.date ? 1 : -1).forEach(r => {
@@ -1284,13 +1288,13 @@
             let expTotal = gas + high + park + misc; let finalTotal = rowWageTotal + expTotal;
 
             totalHeadcount += hc; totalWageAmount += rowWageTotal; totalGasoline += gas; totalHighway += high;
-            totalParking += park; totalMisc += misc; totalExpenses += expTotal; grandTotal += finalTotal;
+            totalParking += park; totalMisc += misc; totalExpenses += expTotal; grandTotal += finalTotal; totalMaterial += r.material || 0;
 
-            csvContent += `"${csvText(r.date)}","${csvText(r.name)}","${csvText(r.site)}","${csvText(r.clientCompany)}","${hc}","${currentWage}","${rowWageTotal}","${gas}","${high}","${park}","${misc}","${expTotal}","${finalTotal}","${others}"\n`;
+            csvContent += `"${csvText(r.date)}","${csvText(r.name)}","${csvText(r.site)}","${csvText(r.clientCompany)}","${hc}","${currentWage}","${rowWageTotal}","${gas}","${high}","${park}","${misc}","${expTotal}","${finalTotal}","${others}","${r.material || 0}"\n`;
         });
         
         csvContent += `\n`;
-        csvContent += `"合計","","","","${totalHeadcount}","","${totalWageAmount}","${totalGasoline}","${totalHighway}","${totalParking}","${totalMisc}","${totalExpenses}","${grandTotal}",""\n`;
+        csvContent += `"合計","","","","${totalHeadcount}","","${totalWageAmount}","${totalGasoline}","${totalHighway}","${totalParking}","${totalMisc}","${totalExpenses}","${grandTotal}","","${totalMaterial}"\n`;
         
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement("a");
@@ -1493,8 +1497,8 @@
 
 <script>
 // 請求書：出面から宛先の会社ごとに請求書を作り、PDF（パソコンは Excel も）にする。
-//   現場ごとの請求のしかた：常用（人工×単価＋経費）／出来高（請負×今回までの％−前回まで）／
-//                          人工精算→最終精算（毎月は常用、最後は請負−今までの人工と経費）
+//   現場ごとの請求のしかた：常用（人工×単価＋材料代＋経費）／出来高（請負×今回までの％−前回まで）／
+//                          人工精算→最終精算（毎月は常用、最後は請負−今までの人工・材料代・経費）
 //   使うもの（それぞれの画面にあるもの）：SUPABASE_URL, supabaseHeaders（キー＋PIN入り）, myLicense
 var INV = (function () {
   var S = { tab: 'make', profile: null, clients: [], sites: [], invoices: [], draft: null, file: null, sel: null, done: null, lk: null, workers: [], psel: null, pay: null, pays: [], payDb: false, payDone: null };
@@ -1612,11 +1616,12 @@ var INV = (function () {
     return site === undefined ? out : out.filter(function (l) { return l.site === site; });
   }
   function hist(site) {
-    var h = { labor: 0, exp: 0, dek: 0, pct: 0, final: false };
+    var h = { labor: 0, exp: 0, mat: 0, dek: 0, pct: 0, final: false };
     issuedLines().forEach(function (l) {
       if (l.kind === 'expense' && l.by_site && l.by_site[site]) h.exp += Number(l.by_site[site]) || 0;
       if (l.site !== site) return;
       if (l.kind === 'labor') h.labor += Number(l.amount) || 0;
+      if (l.kind === 'material') h.mat += Number(l.amount) || 0;
       if (l.kind === 'dekidaka') { h.dek += Number(l.amount) || 0; h.pct = Math.max(h.pct, Number(l.cum_pct) || 0); if (Number(l.cum_pct) >= 100) h.final = true; }
       if (l.kind === 'final') h.final = true;
     });
@@ -1680,10 +1685,10 @@ var INV = (function () {
         h += '<div class="iv-site">' + head + '<small>前回までの出来高：' + num(hs.pct) + '％（請求済み ' + yen(hs.dek) + '）</small>'
           + '<div class="pct"><label style="margin:0">今回までの出来高</label><input id="' + id + '" inputmode="decimal" value="' + e(d.dek[sn] || '') + '" placeholder="' + (hs.pct ? num(hs.pct) : '30') + '" oninput="INV.setDek(\'' + id + '\')" data-site="' + e(sn) + '">％</div></div>';
       } else {
-        var billed = hs.labor + hs.exp;
+        var billed = hs.labor + hs.mat + hs.exp;
         if (hs.final) { h += '<div class="iv-site">' + head + '<small>最終精算まで済んでいます。直したいときは「出した請求書」でその請求書を取り消してから作り直してください。</small></div>'; return; }
-        h += '<div class="iv-site">' + head + '<small>今までの請求：人工 ' + yen(hs.labor) + '＋経費 ' + yen(hs.exp) + '＝' + yen(billed) + '　残り ' + yen(cex - billed) + '</small>'
-          + '<label class="chk"><input type="checkbox" id="' + id + '" data-site="' + e(sn) + '"' + (d.fin[sn] ? ' checked' : '') + ' onchange="INV.setFin(\'' + id + '\')">今回で最終精算にする（今月の人工・経費の代わりに、残り ' + yen(cex - billed) + ' を請求）</label></div>';
+        h += '<div class="iv-site">' + head + '<small>今までの請求：人工 ' + yen(hs.labor) + (hs.mat ? '＋材料代 ' + yen(hs.mat) : '') + '＋経費 ' + yen(hs.exp) + '＝' + yen(billed) + '　残り ' + yen(cex - billed) + '</small>'
+          + '<label class="chk"><input type="checkbox" id="' + id + '" data-site="' + e(sn) + '"' + (d.fin[sn] ? ' checked' : '') + ' onchange="INV.setFin(\'' + id + '\')">今回で最終精算にする（今月の人工・材料代・経費の代わりに、残り ' + yen(cex - billed) + ' を請求）</label></div>';
       }
     });
     return h;
@@ -1864,7 +1869,7 @@ var INV = (function () {
     var name = S.sel.client, month = S.sel.month, cli = clientOf(name);
     var pr = period(month, cli.closing);
     try {
-      var rows = await api('attendance?select=work_date,site_name,headcount,client_company,gasoline,highway,parking,misc&work_date=gte.' + pr.from + '&work_date=lte.' + pr.to + '&order=work_date');
+      var rows = await api('attendance?select=work_date,site_name,headcount,client_company,gasoline,highway,parking,misc,material&work_date=gte.' + pr.from + '&work_date=lte.' + pr.to + '&order=work_date');
       rows = rows.filter(function (r) {
         var s = S.sites.find(function (x) { return x.name === r.site_name; });
         var to = (s && (s.bill_to || '').trim()) || (r.client_company || '').trim() || (s && (s.company || '').trim()) || '';
@@ -1883,17 +1888,18 @@ var INV = (function () {
   // 出面と入力（出来高の％・最終精算）から、自動の行を作り直す。手で足した行は残す。
   function regen() {
     var d = S.draft, cli = clientOf(d.client);
-    var bySite = {}, expBy = {}, order = [];
+    var bySite = {}, expBy = {}, matBy = {}, order = [];
     d.rows.forEach(function (r) {
-      if (!(r.site_name in bySite)) { bySite[r.site_name] = 0; expBy[r.site_name] = 0; order.push(r.site_name); }
+      if (!(r.site_name in bySite)) { bySite[r.site_name] = 0; expBy[r.site_name] = 0; matBy[r.site_name] = 0; order.push(r.site_name); }
       bySite[r.site_name] += Number(r.headcount) || 0;
       expBy[r.site_name] += (Number(r.gasoline) || 0) + (Number(r.highway) || 0) + (Number(r.parking) || 0) + (Number(r.misc) || 0);
+      matBy[r.site_name] += Number(r.material) || 0;
     });
-    d.special.forEach(function (sn) { if (order.indexOf(sn) < 0) { order.push(sn); bySite[sn] = 0; expBy[sn] = 0; } });
+    d.special.forEach(function (sn) { if (order.indexOf(sn) < 0) { order.push(sn); bySite[sn] = 0; expBy[sn] = 0; matBy[sn] = 0; } });
     var auto = [], expLine = {};
     order.forEach(function (sn) {
       var s = siteOf(sn), m = s.bill_method || 'joyo', hs = hist(sn), cex = contractEx(s);
-      if (m === 'dekidaka') {                                   // 出来高：経費は請求しない
+      if (m === 'dekidaka') {                                   // 出来高：経費・材料代は請求しない
         var pct = money(d.dek[sn]);
         if (!cex || hs.final || !pct || pct <= hs.pct) return;
         pct = Math.min(pct, 100);
@@ -1905,13 +1911,14 @@ var INV = (function () {
         }
         return;
       }
-      if (m === 'seisan' && d.fin[sn] && cex && !hs.final) {  // 最終精算：請負 − 今までの人工と経費
-        var rest = cex - hs.labor - hs.exp;
-        auto.push({ item: sn + ' 最終精算（請負' + yen(cex).slice(1) + '円−請求済み' + yen(hs.labor + hs.exp).slice(1) + '円）', qty: 1, unit: '式', price: rest, amount: rest, tax: '課税', kind: 'final', site: sn, auto: true });
+      if (m === 'seisan' && d.fin[sn] && cex && !hs.final) {  // 最終精算：請負 − 今までの人工・材料代・経費
+        var rest = cex - hs.labor - hs.mat - hs.exp;
+        auto.push({ item: sn + ' 最終精算（請負' + yen(cex).slice(1) + '円−請求済み' + yen(hs.labor + hs.mat + hs.exp).slice(1) + '円）', qty: 1, unit: '式', price: rest, amount: rest, tax: '課税', kind: 'final', site: sn, auto: true });
         return;
       }
       var q = Math.round((bySite[sn] || 0) * 100) / 100;
       if (q) { var price = priceFor(sn, cli); auto.push({ item: sn, qty: q, unit: '人工', price: price, amount: Math.round(q * price), tax: '課税', kind: 'labor', site: sn, auto: true }); }
+      if (matBy[sn]) auto.push({ item: sn + ' 材料代', qty: 1, unit: '式', price: matBy[sn], amount: matBy[sn], tax: '課税', kind: 'material', site: sn, auto: true });   // 材料代は税抜きで入れてもらい、諸経費とは別の行で消費税をつける
       if (expBy[sn]) expLine[sn] = expBy[sn];
     });
     var expSum = Object.keys(expLine).reduce(function (a, k) { return a + expLine[k]; }, 0);
