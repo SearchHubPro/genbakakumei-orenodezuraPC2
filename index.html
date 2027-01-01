@@ -885,7 +885,7 @@
         setSelectKeepingValue('editName', rowObj.name);
         setSelectKeepingValue('editSite', rowObj.site);
         document.getElementById('editWage').value = resolveWage(rowObj); // 💡 0のまま保存して単価が消える事故を防ぐ
-        document.getElementById('editHeadcount').value = rowObj.headcount || 1;
+        document.getElementById('editHeadcount').value = (rowObj.headcount === null || rowObj.headcount === undefined || rowObj.headcount === '') ? 1 : rowObj.headcount; // 0（経費のみ）は0のまま出す
         document.getElementById('editClientCompany').value = rowObj.clientCompany || '';
         document.getElementById('editOthers').value = rowObj.others || '';
         document.getElementById('editGasoline').value = rowObj.gasoline || '';
