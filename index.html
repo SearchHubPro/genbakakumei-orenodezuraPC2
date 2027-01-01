@@ -200,6 +200,7 @@
             <div class="metric-card">
                 <div class="metric-label">✨ 総支給額</div>
                 <div class="metric-value highlight" id="totalWage">¥0</div>
+                <div id="totalMaterial" style="display:none; font-size:11px; color:#718096; margin-top:4px;"></div>
                 <div class="paydate-hint" id="displayPayDate" style="display:none;">💸 支払日: 未設定</div>
             </div>
             <div class="metric-card" style="grid-column: 1 / -1; padding: 16px 20px;">
@@ -562,7 +563,7 @@
                 highway: Number(r.highway) || 0, 
                 parking: Number(r.parking) || 0, 
                 misc: Number(r.misc) || 0,
-                material: Number(r.material) || 0 // 材料代（税抜き。応援先への請求用で、経費・総支給額には足さない）
+                material: Number(r.material) || 0 // 材料代（税抜き）
             }));
 
             const uniqueMonths = Array.from(new Set(attendance.map(r => r.date?.substring(0, 7)))).filter(Boolean).sort().reverse();
@@ -696,7 +697,7 @@
 
         const tbody = document.getElementById('tableBody');
         tbody.innerHTML = '';
-        let totalWageBase = 0, totalExpense = 0, totalWage = 0, totalDays = 0, workerTotals = {};
+        let totalWageBase = 0, totalExpense = 0, totalWage = 0, totalDays = 0, totalMaterial = 0, workerTotals = {};
 
         if (filtered.length === 0) {
             tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:40px; color:#a0aec0;">該当データがありません。</td></tr>';
@@ -719,11 +720,12 @@
                 const isTaxExc = wInfo && wInfo.taxType === '税別';
                 const taxAmount = isTaxExc ? Math.floor(baseWage * 0.1) : 0;
                 const rowWageTotal = baseWage + taxAmount;
-                const finalTotal = rowWageTotal + expenses; 
+                const mat = materialPaid(r);
+                const finalTotal = rowWageTotal + expenses + mat; 
                 
-                totalDays += hc; totalWageBase += rowWageTotal; totalExpense += expenses; totalWage += finalTotal;
-                if (!workerTotals[r.name]) workerTotals[r.name] = { days: 0, wage: 0, expense: 0, total: 0 };
-                workerTotals[r.name].days += hc; workerTotals[r.name].wage += rowWageTotal; workerTotals[r.name].expense += expenses; workerTotals[r.name].total += finalTotal;
+                totalDays += hc; totalWageBase += rowWageTotal; totalExpense += expenses; totalMaterial += mat; totalWage += finalTotal;
+                if (!workerTotals[r.name]) workerTotals[r.name] = { days: 0, wage: 0, expense: 0, material: 0, total: 0 };
+                workerTotals[r.name].days += hc; workerTotals[r.name].wage += rowWageTotal; workerTotals[r.name].expense += expenses; workerTotals[r.name].material += mat; workerTotals[r.name].total += finalTotal;
 
                 const compBadge = r.clientCompany ? `<span class="badge badge-orange"><i class="fas fa-building"></i> ${esc(r.clientCompany)}</span>` : '<span style="color:#a0aec0;">-</span>';
                 const taxText = isTaxExc ? '税別' : '税込';
@@ -735,7 +737,7 @@
                     `<td>${compBadge}</td>` +
                     `<td style="text-align:center; font-weight:bold; font-size:14px;">${hc}人</td>` +
                     `<td style="text-align:right; font-weight:900; color:#4a5568;">¥${rowWageTotal.toLocaleString()}<br><span style="font-size:11px; color:#718096; font-weight:normal;">@${currentWage.toLocaleString()} (${taxText})</span></td>` +
-                    `<td style="text-align:right; font-weight:900; color:#07A27B;">¥${expenses.toLocaleString()}${r.material ? `<br><span style="font-size:11px; color:#718096; font-weight:normal;">材料代 ¥${r.material.toLocaleString()}</span>` : ''}</td>` +
+                    `<td style="text-align:right; font-weight:900; color:#07A27B;">¥${expenses.toLocaleString()}${mat ? `<br><span style="font-size:11px; color:#718096; font-weight:normal;">材料代 ¥${mat.toLocaleString()}（税込）</span>` : ''}</td>` +
                     `<td style="text-align:right; font-weight:900; color:#e53e3e;">¥${finalTotal.toLocaleString()}</td>` +
                     `<td style="color:#718096; font-size:12px; white-space:normal;">${esc(r.others) || '-'}</td>` +
                     `<td style="text-align:center;"><button id="${btnId}" class="btn btn-gray" style="padding:5px 10px; font-size:12px; width:100%;"><i class="fas fa-edit"></i> 編集</button></td>`;
@@ -748,11 +750,12 @@
         document.getElementById('totalWageBase').innerText = '¥' + totalWageBase.toLocaleString();
         document.getElementById('totalExpense').innerText = '¥' + totalExpense.toLocaleString();
         document.getElementById('totalWage').innerText = '¥' + totalWage.toLocaleString();
+        const tm = document.getElementById('totalMaterial'); tm.style.display = totalMaterial ? 'block' : 'none'; tm.innerText = 'うち材料代 ¥' + totalMaterial.toLocaleString() + '（税込）';
 
         const sumDiv = document.getElementById('workerSummary'); sumDiv.innerHTML = '';
         Object.keys(workerTotals).forEach(name => {
-            const wt = workerTotals[name]; const expText = wt.expense > 0 ? ` + 経費¥${wt.expense.toLocaleString()}` : '';
-            sumDiv.innerHTML += `<span class="badge">${esc(name)} : ${wt.days}人 (日当¥${wt.wage.toLocaleString()}${expText} = ¥${wt.total.toLocaleString()})</span>`;
+            const wt = workerTotals[name]; const expText = wt.expense > 0 ? ` + 経費¥${wt.expense.toLocaleString()}` : ''; const matText = wt.material > 0 ? ` + 材料代¥${wt.material.toLocaleString()}` : '';
+            sumDiv.innerHTML += `<span class="badge">${esc(name)} : ${wt.days}人 (日当¥${wt.wage.toLocaleString()}${expText}${matText} = ¥${wt.total.toLocaleString()})</span>`;
         });
         renderWorkerCalendar();
     }
@@ -847,7 +850,7 @@
             const [, m, d] = ds.split('-').map(Number);
             const rows = recs.map(r => {
                 const hc = (r.headcount === null || r.headcount === undefined || r.headcount === '') ? 1 : Number(r.headcount);
-                const parts = [['ガソリン', r.gasoline], ['高速', r.highway], ['駐車場', r.parking], ['雑費', r.misc], ['材料代', r.material]]
+                const parts = [['ガソリン', r.gasoline], ['高速', r.highway], ['駐車場', r.parking], ['雑費', r.misc], ['材料代(税抜)', r.material]]
                     .filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k} ¥${Number(v).toLocaleString()}`);
                 return `<div class="wcal-rec"><div class="info">🏢 <b>${esc(r.site)}</b>　${hc === 0 ? '経費のみ' : hc + '人工'}`
                     + (r.clientCompany ? `<br><span style="color:#c2410c; font-size:12px;">応援先: ${esc(r.clientCompany)}</span>` : '')
@@ -1264,9 +1267,12 @@
         return t;
     }
 
+    // 材料代は税抜きで入れてもらい、立て替えた本人に返す額・合計には消費税10%を足す（請求書で請求する額とそろえる）
+    function materialPaid(r) { const m = Number(r && r.material) || 0; return m + Math.floor(m * 0.1); }
+
     function downloadCSV() {
         let csvContent = '\uFEFF'; 
-        csvContent += "作業日,子方名,現場名,応援先社名,人数,1人あたり単価,日当合計,ガソリン,高速,駐車場,雑費,経費合計,総支給額,応援・備考,材料代(税抜・支給額に含まず)\n";
+        csvContent += "作業日,子方名,現場名,応援先社名,人数,1人あたり単価,日当合計,ガソリン,高速,駐車場,雑費,経費合計,総支給額,応援・備考,うち材料代(税込)\n";
         
         const fClosing = document.getElementById('filterClosing').value;
         const fWorker = document.getElementById('filterWorker').value;
@@ -1285,12 +1291,12 @@
             let taxAmount = (wInfo && wInfo.taxType === '税別') ? Math.floor(baseWage * 0.1) : 0;
             let rowWageTotal = baseWage + taxAmount;
             let gas = r.gasoline || 0; let high = r.highway || 0; let park = r.parking || 0; let misc = r.misc || 0;
-            let expTotal = gas + high + park + misc; let finalTotal = rowWageTotal + expTotal;
+            let expTotal = gas + high + park + misc; let mat = materialPaid(r); let finalTotal = rowWageTotal + expTotal + mat;
 
             totalHeadcount += hc; totalWageAmount += rowWageTotal; totalGasoline += gas; totalHighway += high;
-            totalParking += park; totalMisc += misc; totalExpenses += expTotal; grandTotal += finalTotal; totalMaterial += r.material || 0;
+            totalParking += park; totalMisc += misc; totalExpenses += expTotal; grandTotal += finalTotal; totalMaterial += mat;
 
-            csvContent += `"${csvText(r.date)}","${csvText(r.name)}","${csvText(r.site)}","${csvText(r.clientCompany)}","${hc}","${currentWage}","${rowWageTotal}","${gas}","${high}","${park}","${misc}","${expTotal}","${finalTotal}","${others}","${r.material || 0}"\n`;
+            csvContent += `"${csvText(r.date)}","${csvText(r.name)}","${csvText(r.site)}","${csvText(r.clientCompany)}","${hc}","${currentWage}","${rowWageTotal}","${gas}","${high}","${park}","${misc}","${expTotal}","${finalTotal}","${others}","${mat}"\n`;
         });
         
         csvContent += `\n`;
@@ -2042,13 +2048,13 @@ var INV = (function () {
       mid = '<div style="font-size:12px;margin-top:22px">' + (pay ? '下記の通りお支払いいたします。' : '下記の通りご請求申し上げます。') + '</div><div class="p-mid" style="margin-top:4px"><div class="p-amt"><div class="lab">' + (pay ? 'お支払金額' : 'ご請求金額') + '</div><div class="v">' + e(yen(v.total)) + '</div></div>'
         + '<div class="p-bankw"><div class="lab">' + (pay ? 'お支払日' : '振込先') + '</div><div class="p-bank">' + e(pay ? (v.pay_date || '') : f.bank) + '</div></div></div>';
       var side = (t.later ? '<div><small>消費税は最終回 ※※</small><b>' + e(yen(t.later)) + '</b></div>' : '') + '<div><small>対象外 ※</small><b>' + e(yen(t.exempt)) + '</b></div><div><small>総　額</small><b>' + e(yen(v.total)) + '</b></div>';
-      if (pay) tot = '<div class="p-tot"><div class="lab">合　計</div><div><small>日当（' + (v.taxex ? '税別' : '税込') + '）</small><b>' + e(yen(v.pay.base)) + '</b></div><div><small>' + (v.taxex ? '消費税（10%）' : '') + '</small><b>' + (v.taxex ? e(yen(v.pay.tax)) : '') + '</b></div><div class="side"><div><small>経　費</small><b>' + e(yen(v.pay.exp)) + '</b></div><div><small>お支払金額</small><b>' + e(yen(v.total)) + '</b></div></div></div>';
+      if (pay) tot = '<div class="p-tot"><div class="lab">合　計</div><div><small>日当（' + (v.taxex ? '税別' : '税込') + '）</small><b>' + e(yen(v.pay.base)) + '</b></div><div><small>' + (v.taxex ? '消費税（10%）' : '') + '</small><b>' + (v.taxex ? e(yen(v.pay.tax)) : '') + '</b></div><div class="side"><div><small>' + expName(v, true) + '</small><b>' + e(yen(v.pay.exp)) + '</b></div><div><small>お支払金額</small><b>' + e(yen(v.total)) + '</b></div></div></div>';
       else tot = '<div class="p-tot"><div class="lab">合　計</div><div><small>消費税対象（10%）</small><b>' + e(yen(t.taxable)) + '</b></div><div><small>消費税（10%）</small><b>' + e(yen(t.tax)) + '</b></div><div class="side">' + side + '</div></div>';
       note = '<div class="p-note"><div class="lab">備　考</div><div class="tx">' + e(v.note) + '</div></div>';
     } else {
       mid = '<div class="p-mid"><div><div style="margin-bottom:6px">' + (pay ? '下記の通りお支払いいたします。' : '下記の通りご請求申し上げます。') + '</div><div class="p-amt">' + (pay ? 'お支払金額' : 'ご請求金額（税込）') + '<div class="v">' + e(yen(v.total)) + (st === 'standard' ? ' −' : '') + '</div></div></div>'
         + '<div class="p-bank"><b>' + (pay ? 'お支払日' : '振込先') + '</b>\n' + e(pay ? (v.pay_date || '') : f.bank) + '</div></div>';
-      if (pay) tot = '<div class="p-tot"><div>日当（' + (v.taxex ? '税別' : '税込') + '）<b>' + e(yen(v.pay.base)) + '</b></div>' + (v.taxex ? '<div>消費税（10%）<b>' + e(yen(v.pay.tax)) + '</b></div>' : '') + '<div>経　費<b>' + e(yen(v.pay.exp)) + '</b></div><div>お支払金額<b>' + e(yen(v.total)) + '</b></div></div>';
+      if (pay) tot = '<div class="p-tot"><div>日当（' + (v.taxex ? '税別' : '税込') + '）<b>' + e(yen(v.pay.base)) + '</b></div>' + (v.taxex ? '<div>消費税（10%）<b>' + e(yen(v.pay.tax)) + '</b></div>' : '') + '<div>' + expName(v, true) + '<b>' + e(yen(v.pay.exp)) + '</b></div><div>お支払金額<b>' + e(yen(v.total)) + '</b></div></div>';
       else tot = '<div class="p-tot"><div>消費税対象（10%）<b>' + e(yen(t.taxable)) + '</b></div><div>消費税（10%）<b>' + e(yen(t.tax)) + '</b></div>'
         + (t.later ? '<div>消費税は最終回 ※※<b>' + e(yen(t.later)) + '</b></div>' : '') + '<div>対象外 ※<b>' + e(yen(t.exempt)) + '</b></div><div>総　額<b>' + e(yen(v.total)) + '</b></div></div>';
       note = '<div class="p-note"><b>備　考</b>\n' + e(v.note) + '</div>';
@@ -2332,7 +2338,7 @@ var INV = (function () {
     h += '<div class="iv-row"><div><label>発行日</label><input type="date" id="iv-pissue" value="' + e(d.issue_date) + '" onchange="INV.payMeta()"></div>'
       + '<div><label>ファイル名の「○月度」</label><input id="iv-plabel" value="' + e(d.month_label) + '" onchange="INV.payMeta()"></div></div>'
       + (d.lines.length ? '<div class="iv-tw"><table class="iv-ptab"><thead><tr><th>品目</th><th>数量</th><th>単価</th><th>金額</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="iv-alert">この期間の出面がありません。月や締め日を確かめてください。</p>')
-      + '<div class="iv-sum"><div>日当（' + (d.taxex ? '税別' : '税込') + '）<b>' + yen(d.pay.base) + '</b></div>' + (d.taxex ? '<div>消費税（10%）<b>' + yen(d.pay.tax) + '</b></div>' : '') + '<div>経費<b>' + yen(d.pay.exp) + '</b></div><div class="big">お支払金額<b>' + yen(d.pay.total) + '</b></div></div>'
+      + '<div class="iv-sum"><div>日当（' + (d.taxex ? '税別' : '税込') + '）<b>' + yen(d.pay.base) + '</b></div>' + (d.taxex ? '<div>消費税（10%）<b>' + yen(d.pay.tax) + '</b></div>' : '') + '<div>' + expName(d) + '<b>' + yen(d.pay.exp) + '</b></div><div class="big">お支払金額<b>' + yen(d.pay.total) + '</b></div></div>'
       + '<label style="margin-top:12px">備考（支払通知書に出ます）</label><textarea id="iv-pnote" oninput="INV.payMeta()">' + e(d.note) + '</textarea>'
       + (d.dup ? '<p class="iv-alert">この子方・この期間の支払通知書は、もう出しています（' + e(d.dup) + '）。もう一度出すと2枚になります。</p>' : '')
       + '<div class="iv-btns"><button class="iv-btn ok" type="button" onclick="INV.payIssue()"' + (d.lines.length ? '' : ' disabled') + '>' + (S.payDb ? '発行して PDF を作る' : 'PDF を作る') + '</button><button class="iv-btn sub" type="button" onclick="INV.payReset()">やり直す</button></div>'
@@ -2355,18 +2361,21 @@ var INV = (function () {
     if (!S.psel || S.psel.worker !== n) m = defaultMonth((workerOf(n) || {}).closing || 31);   // 子方を変えたら、その子方の締めで月を選び直す
     S.psel = { worker: n, month: m }; S.pay = null; render();
   }
+  var MAT_ITEM = '材料代（税込）';
+  function expName(v, wide) { return (v.lines || []).some(function (l) { return l.item === MAT_ITEM; }) ? '経費・材料代' : (wide ? '経　費' : '経費'); }
   async function payBuild() {
     var w = workerOf(S.psel.worker); if (!w) return;
     var month = S.psel.month, pr = period(month, w.closing || 31), taxex = w.tax_type === '税別';
     try {
-      var rows = await api('attendance?select=work_date,site_name,headcount,wage,gasoline,highway,parking,misc&worker_name=eq.' + encodeURIComponent(w.name) + '&work_date=gte.' + pr.from + '&work_date=lte.' + pr.to + '&order=work_date');
-      var bySite = {}, order = [], exp = { gasoline: 0, highway: 0, parking: 0, misc: 0 }, base = 0, tax = 0;
+      var rows = await api('attendance?select=work_date,site_name,headcount,wage,gasoline,highway,parking,misc,material&worker_name=eq.' + encodeURIComponent(w.name) + '&work_date=gte.' + pr.from + '&work_date=lte.' + pr.to + '&order=work_date');
+      var bySite = {}, order = [], exp = { gasoline: 0, highway: 0, parking: 0, misc: 0 }, mat = 0, base = 0, tax = 0;
       rows.forEach(function (r) {
         var hc = (r.headcount === null || r.headcount === undefined || r.headcount === '') ? 1 : Number(r.headcount) || 0;
         var wage = Number(r.wage) ? Number(r.wage) : (Number(w.wage) || 15000);       // 集計と同じ：出面の単価 → 子方マスターの日当
         var b = wage * hc, t = taxex ? Math.floor(b * 0.1) : 0;                         // 消費税は集計と同じく1日ずつ切り捨て
         base += b; tax += t;
         Object.keys(exp).forEach(function (k) { exp[k] += Number(r[k]) || 0; });
+        var m0 = Number(r.material) || 0; mat += m0 + Math.floor(m0 * 0.1);             // 材料代は税抜きで入っているので、消費税を足して返す
         if (!hc) return;
         var key = (r.site_name || '（現場なし）') + '|' + wage;
         if (!bySite[key]) { bySite[key] = { item: r.site_name || '（現場なし）', qty: 0, unit: '人工', price: wage, amount: 0, tax: '' }; order.push(key); }
@@ -2374,7 +2383,8 @@ var INV = (function () {
       });
       var lines = order.map(function (k) { return bySite[k]; });
       [['gasoline', 'ガソリン代'], ['highway', '高速代'], ['parking', '駐車場代'], ['misc', '雑費']].forEach(function (x) { if (exp[x[0]]) lines.push({ item: x[1], qty: 1, unit: '式', price: exp[x[0]], amount: exp[x[0]], tax: '' }); });
-      var e2 = exp.gasoline + exp.highway + exp.parking + exp.misc;
+      if (mat) lines.push({ item: MAT_ITEM, qty: 1, unit: '式', price: mat, amount: mat, tax: '' });
+      var e2 = exp.gasoline + exp.highway + exp.parking + exp.misc + mat;
       S.pay = { kind: 'pay', worker: w.name, client_name: w.name, taxex: taxex, pay_date: w.pay_date || '', issue_date: ymd(new Date()), period_from: pr.from, period_to: pr.to,
         month_label: Number(month.slice(0, 4)) + '年' + Number(month.slice(5, 7)) + '月度', note: '', lines: lines,
         pay: { base: base, tax: tax, exp: e2, total: base + tax + e2 }, total: base + tax + e2 };
@@ -2683,5 +2693,40 @@ document.addEventListener('focusin', function (ev) {
 });
 </script>
 <!-- ===================== 応援先の候補（company list）ここまで ===================== -->
+<!-- ===================== 古い画面の自動読み直し（fresh）ここから ===================== -->
+<script>
+// 公開ページは10分ほど端末に残るので、開いたとき・しばらくして戻ったときに新しい版が出ていないか確かめ、古ければ1回だけ読み直す。
+// 入力を始めたあと・窓を開いているときは読み直さない。ログインの情報には触らない。
+(function () {
+  if (!/^https?:$/.test(location.protocol)) return;
+  var KEY = 'oreno_fresh_' + location.pathname, mine = Date.parse(document.lastModified), touched = false, busy = false, leftAt = 0;
+  ['input', 'change'].forEach(function (t) { document.addEventListener(t, function (ev) { if (ev.isTrusted) touched = true; }, true); });
+  function working() {
+    if (touched) return true;
+    var a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+    return Array.prototype.some.call(document.querySelectorAll('.modal, #inv'), function (m) { return getComputedStyle(m).display !== 'none'; });
+  }
+  async function check() {
+    if (busy || !mine || working()) return;
+    busy = true;
+    try {
+      var res = await fetch(location.pathname + '?fresh=' + Date.now(), { method: 'HEAD', cache: 'no-store' });
+      var lm = res.ok && res.headers.get('last-modified'), t = lm ? Date.parse(lm) : 0;
+      if (t && t > mine + 1000 && !working() && sessionStorage.getItem(KEY) !== lm) {
+        sessionStorage.setItem(KEY, lm);                                   // 同じ版では2回読み直さない
+        await fetch(location.href.split('#')[0], { cache: 'reload' });     // 端末に残っている古い画面を入れ替える
+        if (!working()) location.reload();
+      }
+    } catch (e) { /* 圏外など。今の画面のまま使える */ }
+    busy = false;
+  }
+  check();
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') { leftAt = Date.now(); return; }
+    if (leftAt && Date.now() - leftAt > 60000) check();
+  });
+})();
+</script>
+<!-- ===================== 古い画面の自動読み直し（fresh）ここまで ===================== -->
 </body>
 </html>
